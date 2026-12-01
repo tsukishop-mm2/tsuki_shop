@@ -1,9 +1,10 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tsuki Shop — Магазин MM2</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #0e0e14;
@@ -80,21 +81,24 @@
       color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.4);
       font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 7px;
     }
+    .admin-card-btns {
+      position: absolute; top: 10px; right: 10px; display: flex; gap: 5px;
+    }
+    .edit-btn {
+      background: #3b82f6; color: #fff; border: none; padding: 0 7px;
+      height: 24px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700;
+    }
     .del-btn {
-      position: absolute; top: 10px; right: 10px; background: #ef4444; color: #fff;
-      border: none; width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-weight: 700;
+      background: #ef4444; color: #fff; border: none; width: 24px;
+      height: 24px; border-radius: 6px; cursor: pointer; font-weight: 700;
     }
     .card-img-box {
       width: 100%; height: 110px; margin: 22px 0 10px;
       background: #12121a; border-radius: 10px; display: flex; align-items: center; justify-content: center;
       overflow: hidden;
     }
-    .card-img-box img {
-      width: 100%; height: 100%; object-fit: contain; padding: 6px;
-    }
-    .card-placeholder {
-      font-size: 36px; user-select: none;
-    }
+    .card-img-box img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+    .card-placeholder { font-size: 36px; user-select: none; }
     .card-cat { font-size: 11px; color: var(--muted); text-transform: uppercase; }
     .card-title { font-size: 15px; font-weight: 700; margin: 3px 0; }
     .card-desc { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
@@ -149,11 +153,10 @@
 
 <div class="container">
   <div class="admin-bar" id="adminBar">
-    <div class="admin-title">👑 Режим владельца <span id="adminShopName">Tsuki Shop</span></div>
+    <div class="admin-title">👑 Режим владельца <span id="adminShopName">Tsuki Shop</span> (Онлайн-синхронизация включена)</div>
     <div class="admin-actions">
       <button class="btn" onclick="openModal('addModal')">+ Добавить товар</button>
-      <button class="btn btn-sec" onclick="openSettingsModal()">💳 QR / Пароль</button>
-      <button class="btn btn-green" onclick="exportHtml()">📋 Скопировать обновлённый файл для хостинга</button>
+      <button class="btn btn-sec" onclick="openSettingsModal()">💳 Настройки QR / Telegram</button>
       <button class="btn btn-sec" onclick="logoutAdmin()">Выйти</button>
     </div>
   </div>
@@ -168,7 +171,9 @@
     <button class="cat-btn" onclick="setCat('Сеты', this)">Сеты</button>
   </div>
 
-  <div class="grid" id="productsGrid"></div>
+  <div class="grid" id="productsGrid">
+    <div class="empty-msg">Загрузка витрины...</div>
+  </div>
 </div>
 
 <div class="cart-bar" id="cartBar">
@@ -176,6 +181,20 @@
   <button class="btn" onclick="openCheckout()">Оформить →</button>
 </div>
 
+<!-- Вход в админку -->
+<div class="modal-bg" id="loginModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Вход для владельца</h3>
+      <button class="close-btn" onclick="closeModal('loginModal')">✕</button>
+    </div>
+    <div class="field"><label>Email владельца (из Supabase):</label><input type="email" id="loginEmail" placeholder="admin@tsukishop.ru"></div>
+    <div class="field"><label>Пароль:</label><input type="password" id="loginPass" placeholder="••••••••"></div>
+    <button class="btn" style="width:100%;" onclick="doLogin()">Войти</button>
+  </div>
+</div>
+
+<!-- Оформление заказа -->
 <div class="modal-bg" id="checkoutModal">
   <div class="modal">
     <div class="modal-head">
@@ -220,76 +239,71 @@
     <div class="field"><label>Оценка / значок:</label><input type="text" id="pBadge" placeholder="🔥 Хит"></div>
     <div class="field"><label>Описание:</label><input type="text" id="pDesc" placeholder="Быстрая выдача трейдом"></div>
     <div class="field"><label>Прямая ссылка на фото (необязательно):</label><input type="text" id="pImg" placeholder="https://..."></div>
-    <button class="btn" style="width:100%;" onclick="addProduct()">💾 Сохранить товар</button>
+    <button class="btn" style="width:100%;" onclick="addProduct()">💾 Сохранить и опубликовать</button>
   </div>
 </div>
 
 <div class="modal-bg" id="settingsModal">
   <div class="modal">
     <div class="modal-head">
-      <h3>Настройки QR-кода и пароля</h3>
+      <h3>Настройки магазина и QR-кода</h3>
       <button class="close-btn" onclick="closeModal('settingsModal')">✕</button>
     </div>
     <div class="field"><label>Название магазина:</label><input type="text" id="setShopName"></div>
-    <div class="field"><label>Юзернейм модератора (без @):</label><input type="text" id="setTgUser" placeholder="username"></div>
+    <div class="field"><label>Юзернейм модератора в Telegram (без @):</label><input type="text" id="setTgUser" placeholder="username"></div>
     <div class="field"><label>Прямая ссылка на картинку вашего QR-кода:</label><input type="text" id="setQrUrl" placeholder="https://..."></div>
     <div class="field"><label>Прямая ссылка СБП из банка (необязательно):</label><input type="text" id="setSbpUrl" placeholder="https://..."></div>
-    <div class="field"><label>Новый пароль от админки:</label><input type="text" id="setPass"></div>
-    <button class="btn" style="width:100%;" onclick="saveSettings()">💾 Сохранить настройки</button>
+    <button class="btn" style="width:100%;" onclick="saveSettings()">💾 Сохранить для всех</button>
   </div>
 </div>
 
-<script id="store-data" type="application/json">
-{
-  "config": {
-    "shopName": "Tsuki Shop",
-    "tgUser": "",
-    "qrUrl": "",
-    "sbpUrl": "",
-    "password": "123"
-  },
-  "products": [
-    {
-      "id": 1,
-      "name": "Harvester",
-      "price": 1490,
-      "cat": "Ancient",
-      "badge": "🔥 Топ",
-      "desc": "Редкий арбалет MM2 • Выдача 2–10 мин",
-      "img": ""
-    },
-    {
-      "id": 2,
-      "name": "Icebreaker Set",
-      "price": 890,
-      "cat": "Сеты",
-      "badge": "❄️ Сет",
-      "desc": "Icebreaker + Iceblaster",
-      "img": ""
-    },
-    {
-      "id": 3,
-      "name": "Chroma Darkbringer",
-      "price": 650,
-      "cat": "Chroma",
-      "badge": "🌈 Chroma",
-      "desc": "Переливающийся пистолет MM2",
-      "img": ""
-    }
-  ]
-}
-</script>
-
 <script>
-  let state = JSON.parse(localStorage.getItem('tsuki_shop_v1')) || JSON.parse(document.getElementById('store-data').textContent);
+  const SUPABASE_URL = 'https://knguegcgsdwwwojademo.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_6EPggutRGJgmpImwRMfpYQ_qoUZjbP3';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let state = {
+    config: { shopName: "Tsuki Shop", tgUser: "", qrUrl: "", sbpUrl: "" },
+    products: []
+  };
   let currentCat = 'Все';
   let cart = [];
   let isAdmin = false;
 
-  function saveState() {
-    localStorage.setItem('tsuki_shop_v1', JSON.stringify(state));
+  async function initStore() {
+    const { data: sessionData } = await sb.auth.getSession();
+    if (sessionData && sessionData.session) {
+      isAdmin = true;
+      document.getElementById('adminBar').classList.add('show');
+    }
+
+    const { data, error } = await sb.from('store_data').select('data').eq('id', 1).single();
+    if (data && data.data) {
+      state = data.data;
+      applyConfig();
+      renderProducts();
+    } else if (error) {
+      document.getElementById('productsGrid').innerHTML = '<div class="empty-msg">Ошибка подключения к базе. Проверь SQL-настройку в Supabase.</div>';
+    }
+
+    sb.channel('store_changes')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'store_data', filter: 'id=eq.1' }, payload => {
+        if (payload.new && payload.new.data) {
+          state = payload.new.data;
+          applyConfig();
+          renderProducts();
+        }
+      })
+      .subscribe();
+  }
+
+  async function saveState() {
     applyConfig();
     renderProducts();
+    const { error } = await sb.from('store_data').update({ data: state }).eq('id', 1);
+    if (error) {
+      alert('Ошибка сохранения! Убедись, что ты вошёл как владелец.');
+    }
   }
 
   function applyConfig() {
@@ -323,7 +337,12 @@
     grid.innerHTML = filtered.map(p => `
       <div class="card">
         ${p.badge ? `<span class="badge">${p.badge}</span>` : ''}
-        ${isAdmin ? `<button class="del-btn" onclick="deleteProduct(${p.id})">✕</button>` : ''}
+        ${isAdmin ? `
+          <div class="admin-card-btns">
+            <button class="edit-btn" onclick="editPrice(${p.id})">✏️ Цена</button>
+            <button class="del-btn" onclick="deleteProduct(${p.id})">✕</button>
+          </div>
+        ` : ''}
         <div class="card-img-box">
           ${p.img ? `<img src="${p.img}" alt="${p.name}">` : `<div class="card-placeholder">🗡️</div>`}
         </div>
@@ -398,8 +417,14 @@
     if (!nick) { alert('Введите ваш ник в Roblox!'); return; }
     if (!state.config.tgUser) { alert('Владелец ещё не указал Telegram в настройках (⚙).'); return; }
     const total = cart.reduce((s, i) => s + Number(i.price), 0);
-    const itemsText = cart.map(i => `• ${i.name} (${i.price} ₽)`).join('\n');
-    const msg = `Заказ в ${state.config.shopName}\nНик в Roblox: ${nick}\nТовары:\n${itemsText}\nИтого: ${total} ₽\nЧек прикрепляю ниже 👇`;
+    const itemsText = cart.map(i => `• ${i.name} (${i.price} ₽)`).join('
+');
+    const msg = `Заказ в ${state.config.shopName}
+Ник в Roblox: ${nick}
+Товары:
+${itemsText}
+Итого: ${total} ₽
+Чек прикрепляю ниже 👇`;
     window.open(`https://t.me/${state.config.tgUser}?text=${encodeURIComponent(msg)}`, '_blank');
   }
 
@@ -408,23 +433,33 @@
       document.getElementById('adminBar').classList.toggle('show');
       return;
     }
-    const pass = prompt('Введите пароль владельца (по умолчанию: 123):');
-    if (pass === state.config.password) {
+    openModal('loginModal');
+  }
+
+  async function doLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPass').value;
+    if (!email || !password) { alert('Введи Email и пароль!'); return; }
+
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      alert('Неверный Email или пароль!');
+    } else {
       isAdmin = true;
+      closeModal('loginModal');
       document.getElementById('adminBar').classList.add('show');
       renderProducts();
-    } else if (pass !== null) {
-      alert('Неверный пароль!');
     }
   }
 
-  function logoutAdmin() {
+  async function logoutAdmin() {
+    await sb.auth.signOut();
     isAdmin = false;
     document.getElementById('adminBar').classList.remove('show');
     renderProducts();
   }
 
-  function addProduct() {
+  async function addProduct() {
     const name = document.getElementById('pName').value.trim();
     const price = Number(document.getElementById('pPrice').value);
     if (!name || !price) { alert('Укажите название и цену!'); return; }
@@ -437,15 +472,25 @@
       desc: document.getElementById('pDesc').value.trim(),
       img: document.getElementById('pImg').value.trim()
     });
-    saveState();
+    await saveState();
     closeModal('addModal');
     ['pName','pPrice','pBadge','pDesc','pImg'].forEach(id => document.getElementById(id).value = '');
   }
 
-  function deleteProduct(id) {
+  async function editPrice(id) {
+    const item = state.products.find(p => p.id === id);
+    if (!item) return;
+    const newPrice = prompt(`Новая цена для «${item.name}» (в рублях):`, item.price);
+    if (newPrice !== null && !isNaN(Number(newPrice)) && Number(newPrice) > 0) {
+      item.price = Number(newPrice);
+      await saveState();
+    }
+  }
+
+  async function deleteProduct(id) {
     if (!confirm('Удалить этот товар?')) return;
     state.products = state.products.filter(p => p.id !== id);
-    saveState();
+    await saveState();
   }
 
   function openSettingsModal() {
@@ -453,39 +498,23 @@
     document.getElementById('setTgUser').value = state.config.tgUser;
     document.getElementById('setQrUrl').value = state.config.qrUrl;
     document.getElementById('setSbpUrl').value = state.config.sbpUrl;
-    document.getElementById('setPass').value = state.config.password;
     openModal('settingsModal');
   }
 
-  function saveSettings() {
+  async function saveSettings() {
     state.config.shopName = document.getElementById('setShopName').value.trim() || 'Tsuki Shop';
     state.config.tgUser = document.getElementById('setTgUser').value.trim().replace('@', '');
     state.config.qrUrl = document.getElementById('setQrUrl').value.trim();
     state.config.sbpUrl = document.getElementById('setSbpUrl').value.trim();
-    state.config.password = document.getElementById('setPass').value.trim() || '123';
-    saveState();
+    await saveState();
     closeModal('settingsModal');
-    alert('Настройки сохранены! Не забудь нажать «Скопировать обновлённый файл для хостинга», чтобы изменения увидели все покупатели.');
-  }
-
-  function exportHtml() {
-    const clone = document.documentElement.cloneNode(true);
-    clone.querySelector('#adminBar').classList.remove('show');
-    clone.querySelector('#cartBar').classList.remove('show');
-    clone.querySelectorAll('.modal-bg').forEach(m => m.classList.remove('show'));
-    clone.querySelector('#productsGrid').innerHTML = '';
-    clone.querySelector('#store-data').textContent = '\n' + JSON.stringify(state, null, 2) + '\n';
-    const fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
-    navigator.clipboard.writeText(fullHtml).then(() => {
-      alert('Готово! Обновлённый код сайта скопирован в буфер обмена. Замени им свой index.html на хостинге.');
-    });
+    alert('Настройки обновлены для всех покупателей!');
   }
 
   function openModal(id) { document.getElementById(id).classList.add('show'); }
   function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-  applyConfig();
-  renderProducts();
+  initStore();
 </script>
 </body>
 </html>
